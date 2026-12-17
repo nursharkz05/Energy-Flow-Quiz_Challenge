@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoQuest – Board GAME: Energy Flow Adventure!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Firebase Compat SDK for seamless cross-device sync (works in browsers & Google Sites embeds) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --font-display: 'Fredoka', sans-serif;
+      --font-body: 'Nunito', sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-body);
+      background: linear-gradient(180deg, #4CC3FF 0%, #9EE3FF 36%, #A5E887 68%, #2E7D32 100%);
+      min-height: 100vh;
+      color: #1E293B;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, h4, .font-display { font-family: var(--font-display); }
+
+    /* Rainforest clouds & hills */
+    .cloud {
+      position: fixed;
+      background: #fff;
+      border-radius: 999px;
+      opacity: 0.9;
+      z-index: 0;
+      pointer-events: none;
+      box-shadow: 0 8px 20px rgba(255,255,255,0.45);
+    }
+    .cloud::before, .cloud::after {
+      content: '';
+      position: absolute;
+      background: #fff;
+      border-radius: 50%;
+    }
+    .cloud-1 { width: 150px; height: 48px; top: 38px; left: 6%; }
+    .cloud-1::before { width: 62px; height: 62px; top: -28px; left: 22px; }
+    .cloud-1::after { width: 48px; height: 48px; top: -20px; right: 24px; }
+    .cloud-2 { width: 180px; height: 54px; top: 68px; right: 8%; }
+    .cloud-2::before { width: 70px; height: 70px; top: -32px; left: 30px; }
+    .cloud-2::after { width: 54px; height: 54px; top: -22px; right: 28px; }
+
+    /* Wooden 3D Board Frame */
+    .board-frame {
+      background: #6E3B1E;
+      border-radius: 28px;
+      padding: 14px;
+      box-shadow:
+        0 14px 0 #4A2510,
+        0 24px 40px rgba(0,0,0,0.32),
+        inset 0 2px 4px rgba(255,220,180,0.35);
+      position: relative;
+    }
+    .board-inner {
+      background: #459B38;
+      border-radius: 18px;
+      padding: 14px;
+      position: relative;
+      box-shadow: inset 0 4px 14px rgba(0,0,0,0.22);
+    }
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 7px;
+      position: relative;
+      z-index: 2;
+    }
+    .board-tile {
+      aspect-ratio: 1 / 1;
+      border-radius: 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      font-family: var(--font-display);
+      font-weight: 700;
+      user-select: none;
+      transition: transform 0.15s ease;
+    }
+    .board-tile:hover { transform: translateY(-2px) scale(1.04); z-index: 20; }
+    .tile-standard { background: #F3EFE0; color: #212529; box-shadow: 0 4px 0 #C8C0A8; }
+    .tile-start, .tile-finish { background: #1B5E20; color: #FFFFFF; box-shadow: 0 4px 0 #0F3A13; }
+    .tile-eco { background: #40C057; color: #FFFFFF; box-shadow: 0 4px 0 #2B8A3E; }
+    .tile-bonus { background: #F59F00; color: #FFFFFF; box-shadow: 0 4px 0 #C27800; }
+    .tile-challenge { background: #15AABF; color: #FFFFFF; box-shadow: 0 4px 0 #0C7989; }
+    .tile-bus { background: #7950F2; color: #FFFFFF; box-shadow: 0 4px 0 #532EC4; }
+
+    /* Tooltip */
+    .board-tile .tile-tip {
+      visibility: hidden;
+      opacity: 0;
+      position: absolute;
+      bottom: 108%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0F172A;
+      color: #fff;
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 8px;
+      white-space: nowrap;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+      z-index: 50;
+    }
+    .board-tile:hover .tile-tip { visibility: visible; opacity: 1; }
+
+    /* Dice animation */
+    @keyframes diceRoll {
+      0% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(120deg) scale(1.15); }
+      50% { transform: rotate(240deg) scale(0.95); }
+      75% { transform: rotate(320deg) scale(1.1); }
+      100% { transform: rotate(360deg) scale(1); }
+    }
+    .dice-rolling { animation: diceRoll 0.55s ease-in-out infinite; }
+    .dice-box {
+      width: 66px;
+      height: 66px;
+      background: #FFFFFF;
+      border-radius: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 10px;
+      gap: 4px;
+      box-shadow: 0 6px 0 #CBD5E1, 0 12px 24px rgba(0,0,0,0.2);
+      border: 2px solid #E2E8F0;
+    }
+    .pip {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #1E293B;
+      margin: auto;
+    }
+
+    /* Confetti */
+    @keyframes confettiFall {
+      0% { transform: translateY(-20vh) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(105vh) rotate(720deg); opacity: 0.9; }
+    }
+    .confetti-piece {
+      position: fixed;
+      top: 0;
+      width: 10px;
+      height: 14px;
+      border-radius: 2px;
+      z-index: 120;
+      pointer-events: none;
+      animation: confettiFall linear infinite;
+    }
+
+    /* Overlay SVG for ladders, snakes & white path */
+    .board-overlay {
+      position: absolute;
+      inset: 14px;
+      width: calc(100% - 28px);
+      height: calc(100% - 28px);
+      pointer-events: none;
+      z-index: 4;
+    }
+    .avatar-layer {
+      position: absolute;
+      inset: 14px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .avatar-token {
+      position: absolute;
+      transform: translate(-50%, -62%);
+      transition: left 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), top 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    /* Scrollbar polish */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: rgba(15,23,42,0.22); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="cloud cloud-1"></div>
+  <div class="cloud cloud-2"></div>
+  <div id="confetti-container"></div>
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[200] flex flex-col gap-2"></div>
+
+  <!-- Top Header -->
+  <header class="relative z-20 max-w-7xl mx-auto px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
+    <!-- Canva Branding Badge -->
+    <div onclick="goHome()" class="cursor-pointer bg-white rounded-full px-5 py-2.5 shadow-lg border-2 border-emerald-100 flex items-center gap-3 hover:scale-[1.02] transition">
+      <span class="font-display font-bold text-xl text-[#F97316] tracking-tight">EcoQuest</span>
+      <span class="h-5 w-px bg-slate-300"></span>
+      <span class="text-sm font-extrabold text-slate-700">Dam Ular / Energy flow adventure!</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button onclick="openFirebaseModal()" id="sync-status-btn" class="px-3.5 py-2 rounded-full text-xs font-extrabold shadow bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition flex items-center gap-1.5">
+        <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+        <span id="sync-label">Local Sync (Setup Cloud)</span>
+      </button>
+      <button onclick="toggleSound()" id="sound-btn" class="px-3.5 py-2 rounded-full bg-white text-slate-700 font-bold text-xs shadow border border-slate-200 hover:bg-slate-50 transition">
+        🔊 Sound ON
+      </button>
+      <button onclick="openRulesModal()" class="px-3.5 py-2 rounded-full bg-white text-emerald-700 font-bold text-xs shadow border border-emerald-200 hover:bg-emerald-50 transition">
+        📖 Rules
+      </button>
+    </div>
+  </header>
+
+  <!-- Main App Container -->
+  <main id="app" class="relative z-10 max-w-7xl mx-auto px-4 pb-10 pt-2"></main>
+
+  <!-- Rules Modal -->
+  <div id="rules-modal" class="hidden fixed inset-0 z-[150] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-4 border-emerald-400">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display text-2xl font-bold text-emerald-800">Game Rules & Scoring</h3>
+        <button onclick="closeRulesModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-600 hover:bg-slate-200">✕</button>
+      </div>
+      <ul class="space-y-2 text-sm text-slate-700 font-semibold">
+        <li>🎲 <strong>Turn-Based:</strong> Roll the 3D dice when it is your turn, then answer a Form 2 Science MCQ.</li>
+        <li>✅ <strong>Correct Answer:</strong> <strong>+100 pts</strong>, move forward by the dice roll, trigger special tile bonuses, climb ladders, or slide snakes.</li>
+        <li>❌ <strong>Incorrect Answer:</strong> <strong>-50 pts</strong> (minimum 0) and stay on your current tile.</li>
+        <li>🟩 <strong>Eco Mission:</strong> +100 bonus pts • 🟧 <strong>Bonus:</strong> +150 pts • 🟦 <strong>Challenge:</strong> +200 pts • 🟪 <strong>Bus:</strong> Extra Turn!</li>
+        <li>🏆 <strong>Winner Ranking:</strong> Priority 1: Highest Total Score. Priority 2: Shortest Completion Time.</li>
+      </ul>
+      <button onclick="closeRulesModal()" class="mt-5 w-full py-2.5 rounded-2xl bg-emerald-600 text-white font-display font-bold text-base shadow hover:bg-emerald-700">Got it!</button>
+    </div>
+  </div>
+
+  <!-- Firebase Cloud Setup Modal -->
+  <div id="firebase-modal" class="hidden fixed inset-0 z-[160] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border-4 border-orange-400 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-display text-2xl font-bold text-slate-800">Cross-Device Cloud Sync Setup</h3>
+        <button onclick="closeFirebaseModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-600 hover:bg-slate-200">✕</button>
+      </div>
+      <p class="text-sm text-slate-600 font-semibold mb-3">
+        To let students join from <strong>smartphones, tablets, and laptops</strong> on different networks, paste your Firebase Web Config JSON below. Without it, the app uses <em>Local Multi-Tab Sync</em> (same browser only).
+      </p>
+      <ol class="text-xs text-slate-600 font-semibold list-decimal list-inside space-y-1 mb-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <li>Go to Firebase Console → Create Project → Add Web App.</li>
+        <li>Enable <strong>Authentication → Anonymous Sign-in</strong>.</li>
+        <li>Create <strong>Cloud Firestore</strong> (Test Mode or allow read/write on <code>artifacts/ecoquest/public/data/gameRooms</code>).</li>
+        <li>Paste the <code>firebaseConfig</code> JSON object below and click <strong>Connect Cloud</strong>.</li>
+      </ol>
+      <textarea id="firebase-config-input" rows="7" placeholder='{
+  "apiKey": "AIza...",
+  "authDomain": "your-app.firebaseapp.com",
+  "projectId": "your-app",
+  "storageBucket": "your-app.appspot.com",
+  "messagingSenderId": "123456789",
+  "appId": "1:123456789:web:abcdef"
+}' class="w-full font-mono text-xs p-3 rounded-xl border-2 border-slate-300 focus:border-orange-400 focus:outline-none mb-3"></textarea>
+      <div class="flex gap-2">
+        <button onclick="saveFirebaseConfig()" class="flex-1 py-2.5 rounded-2xl bg-orange-500 text-white font-display font-bold shadow hover:bg-orange-600">Connect Cloud Sync</button>
+        <button onclick="clearFirebaseConfig()" class="px-4 py-2.5 rounded-2xl bg-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-300">Use Local</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Question Modal -->
+  <div id="question-modal" class="hidden fixed inset-0 z-[140] bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="question-card" class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border-4 border-sky-400 max-h-[92vh] overflow-y-auto"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS, SPECIAL TILES, LADDERS, SNAKES & 25 QUESTIONS (25q.pdf)
+    // =========================================================================
+    const APP_ID = 'ecoquest';
+    const STORAGE_KEY_PREFIX = 'ecoquest_room_';
+    const FB_CONFIG_KEY = 'ecoquest_firebase_config';
+
+    const SPECIAL_TILES = {
+      // Eco Mission (+100)
+      4: 'eco', 9: 'eco', 14: 'eco', 19: 'eco', 24: 'eco',
+      29: 'eco', 34: 'eco', 39: 'eco', 44: 'eco', 49: 'eco',
+      // Bonus (+150)
+      3: 'bonus', 10: 'bonus', 17: 'bonus', 31: 'bonus', 38: 'bonus', 45: 'bonus',
+      // Challenge (+200)
+      18: 'challenge', 27: 'challenge', 36: 'challenge',
+      // Bus (Extra Turn)
+      2: 'bus', 6: 'bus', 22: 'bus', 26: 'bus', 30: 'bus', 42: 'bus', 46: 'bus'
+    };
+
+    const TILE_META = {
+      eco: { label: 'Eco Mission', desc: 'Awards +100 bonus points!', cls: 'tile-eco' },
+      bonus: { label: 'Bonus', desc: 'Awards +150 Sunburst Bonus points!', cls: 'tile-bonus' },
+      challenge: { label: 'Challenge', desc: 'Awards +200 Ecosystem Challenge points!', cls: 'tile-challenge' },
+      bus: { label: 'Eco-Bus', desc: 'Unlocks an Extra Turn!', cls: 'tile-bus' }
+    };
+
+    const LADDERS = [
+      { from: 3, to: 22, name: 'Canopy Ladder' },
+      { from: 8, to: 33, name: 'Giant Vine Ladder' },
+      { from: 12, to: 31, name: 'Bamboo Ladder' },
+      { from: 21, to: 42, name: 'Summit Ladder' }
+    ];
+
+    const SNAKES = [
+      { from: 45, to: 24, name: 'Coral Pink Snake', color: '#D81B60', spot: '#F48FB1' },
+      { from: 34, to: 17, name: 'Golden Yellow Python', color: '#C09F18', spot: '#FDE047' },
+      { from: 27, to: 9, name: 'Copper Orange Viper', color: '#D95D1E', spot: '#FDBA74' },
+      { from: 49, to: 31, name: 'Orchid Purple Boa', color: '#7950F2', spot: '#D0BFFF' }
+    ];
+
+    // Exact 25 questions from 25q.pdf (Form 2 KSSM Science Chapter 2: Ecosystem)
+    const QUESTION_BANK = [
+      {
+        id: 1, topic: 'Food Webs', difficulty: 'Medium',
+        q: 'In a food web (Grass → Grasshopper → Frog → Snake → Owl / Hawk; Grass → Mouse → Hawk), what will happen if the number of snakes goes down?',
+        options: ['The owl will eat the grass', 'The number of frogs will go down', 'The hawk and owl will have less food', 'The number of mice and grasshoppers will go up'],
+        answer: 2,
+        exp: 'Snakes are a food source for both hawks and owls. If the snake population decreases, both predators will have less food available.'
+      },
+      {
+        id: 2, topic: 'Food Chains', difficulty: 'Easy',
+        q: 'Which food chain correctly describes the flow of energy in an ecosystem?',
+        options: ['grass → grasshopper → fish → human', 'grasshopper → fish → human', 'human → fish → grasshopper', 'human → grasshopper → fish → grass'],
+        answer: 0,
+        exp: 'A food chain always starts with a producer (grass) and moves toward consumers (grasshopper → fish → human).'
+      },
+      {
+        id: 3, topic: 'Energy Pyramid', difficulty: 'Easy',
+        q: 'What happens to the amount of available energy in an energy pyramid as it moves up through the different levels?',
+        options: ['It increases', 'It decreases', 'It remains the same', 'It decreases, then increases'],
+        answer: 1,
+        exp: 'Only about 10% of energy is passed to the next trophic level; the rest is lost as heat and through life processes.'
+      },
+      {
+        id: 4, topic: 'Producers', difficulty: 'Easy',
+        q: 'An organism that can make its own food is called a...',
+        options: ['Consumer', 'Producer', 'Decomposer', 'Herbivore'],
+        answer: 1,
+        exp: 'Producers (like green plants and algae) make their own food through photosynthesis using sunlight.'
+      },
+      {
+        id: 5, topic: 'Food Chains', difficulty: 'Easy',
+        q: 'All food chains begin with...',
+        options: ['primary consumer', 'secondary consumer', 'producers', 'scavengers'],
+        answer: 2,
+        exp: 'Every food chain starts with producers that capture light energy from the sun.'
+      },
+      {
+        id: 6, topic: 'Consumers', difficulty: 'Easy',
+        q: 'A consumer gets energy by doing what?',
+        options: ['Making it themselves', 'Breaking down biotic wastes and dead organisms', 'Soaking it up from the ground', 'Feeding on other organisms'],
+        answer: 3,
+        exp: 'Consumers cannot make their own food, so they obtain energy by eating producers or other consumers.'
+      },
+      {
+        id: 7, topic: 'Decomposers', difficulty: 'Easy',
+        q: 'An organism that lives by breaking apart dead organic matter into simpler parts is a...',
+        options: ['scavenger', 'consumer', 'decomposer', 'carnivore'],
+        answer: 2,
+        exp: 'Decomposers such as bacteria and fungi break down dead matter and recycle nutrients back into the ecosystem.'
+      },
+      {
+        id: 8, topic: 'Carnivores', difficulty: 'Easy',
+        q: 'An animal that eats other animals is a...',
+        options: ['carnivore', 'omnivore', 'herbivore', 'decomposer'],
+        answer: 0,
+        exp: 'Carnivores are meat-eating animals that feed on other animals.'
+      },
+      {
+        id: 9, topic: 'Producers & Decomposers', difficulty: 'Medium',
+        q: 'In any food web, organisms that convert raw energy into usable chemical energy are called _____, while organisms that recycle nutrients trapped in dead organisms are called _____.',
+        options: ['producers; consumers', 'producers; decomposers', 'heterotrophs; consumers', 'heterotrophs; autotrophs'],
+        answer: 1,
+        exp: 'Producers convert sunlight into chemical energy, and decomposers recycle nutrients from dead organisms.'
+      },
+      {
+        id: 10, topic: 'Consumers', difficulty: 'Easy',
+        q: 'When a plant is eaten by a grasshopper, the grasshopper is called a...',
+        options: ['Producer', 'Primary consumer', 'Secondary consumer', 'Tertiary consumer'],
+        answer: 1,
+        exp: 'An organism that directly eats a producer is a primary consumer.'
+      },
+      {
+        id: 11, topic: 'Consumers', difficulty: 'Medium',
+        q: 'When a plant is eaten by a caterpillar and the caterpillar is eaten by a frog, the frog belongs to which group?',
+        options: ['Producer', 'Primary consumer', 'Secondary consumer', 'Tertiary consumer'],
+        answer: 2,
+        exp: 'The caterpillar is the primary consumer, so the frog that eats it is the secondary consumer.'
+      },
+      {
+        id: 12, topic: 'Consumers', difficulty: 'Medium',
+        q: 'When a plant is eaten by a caterpillar, the caterpillar is eaten by a frog, and the frog is eaten by a snake, the snake belongs to which group?',
+        options: ['Producer', 'Primary consumer', 'Secondary consumer', 'Tertiary consumer'],
+        answer: 3,
+        exp: 'Plant (producer) → caterpillar (primary) → frog (secondary) → snake (tertiary consumer).'
+      },
+      {
+        id: 13, topic: 'Food Chains', difficulty: 'Easy',
+        q: 'Flower → Caterpillar → Frog → Snake → Owl. What does this diagram show?',
+        options: ['A Food Web', 'An Ecosystem', 'A Food Chain', 'A nice scenery'],
+        answer: 2,
+        exp: 'A single linear pathway showing energy transfer from one organism to the next is a food chain.'
+      },
+      {
+        id: 14, topic: 'Ecosystem Terms', difficulty: 'Easy',
+        q: 'The place where an organism lives is its...',
+        options: ['habitat', 'abiotic', 'ecosystem', 'community'],
+        answer: 0,
+        exp: 'A habitat is the natural home or environment where an organism lives.'
+      },
+      {
+        id: 15, topic: 'Ecosystem Terms', difficulty: 'Easy',
+        q: 'All of the nonliving parts of an ecosystem are called...',
+        options: ['biography', 'biotic', 'abiotic', 'biology'],
+        answer: 2,
+        exp: 'Abiotic factors are nonliving physical components like sunlight, water, air, soil, and temperature.'
+      },
+      {
+        id: 16, topic: 'Ecosystem Terms', difficulty: 'Easy',
+        q: 'All of the living and nonliving things in an area that interact with each other are called a/an...',
+        options: ['community', 'habitat', 'population', 'ecosystem'],
+        answer: 3,
+        exp: 'An ecosystem includes all living (biotic) and nonliving (abiotic) components interacting together.'
+      },
+      {
+        id: 17, topic: 'Omnivores', difficulty: 'Easy',
+        q: '_____ are consumers that eat both plants and meat.',
+        options: ['Herbivore', 'Omnivore', 'Carnivore', 'Decomposer'],
+        answer: 1,
+        exp: 'Omnivores eat both plant matter and other animals.'
+      },
+      {
+        id: 18, topic: 'Food Chains', difficulty: 'Easy',
+        q: 'Which of the following food chains shows the correct energy flow from left to right?',
+        options: ['rabbit → owl → grass', 'grass → rabbit → owl', 'owl → rabbit → grass', 'grass → owl → rabbit'],
+        answer: 1,
+        exp: 'Energy flows from producer (grass) to herbivore (rabbit) to carnivore (owl).'
+      },
+      {
+        id: 19, topic: 'Ecosystem Stability', difficulty: 'Easy',
+        q: 'Which of the following would have a negative impact on an ecosystem?',
+        options: ['constructing highways', 'planting trees', 'recycling paper', 'protecting habitats'],
+        answer: 0,
+        exp: 'Constructing highways fragments habitats, increases pollution, and reduces biodiversity.'
+      },
+      {
+        id: 20, topic: 'Energy Pyramid', difficulty: 'Easy',
+        q: 'In an energy pyramid, which organisms have the most energy available?',
+        options: ['Producers', 'Carnivores', 'Herbivores', 'Top Predator'],
+        answer: 0,
+        exp: 'Producers sit at the base of the energy pyramid and hold the largest amount of available energy.'
+      },
+      {
+        id: 21, topic: 'Food Webs', difficulty: 'Easy',
+        q: 'The direction of the arrows in a food web shows...',
+        options: ['parasitic relationships', 'symbiosis', 'energy flow', 'predator and prey only'],
+        answer: 2,
+        exp: 'Arrows in a food chain or food web point in the direction of energy transfer ("is eaten by").'
+      },
+      {
+        id: 22, topic: 'Food Webs', difficulty: 'Medium',
+        q: 'What might happen to the frog population if the number of grasshoppers decreases?',
+        options: ['The frog population may decrease.', 'The frog population increases.', 'The frog population remains the same.', 'All frogs become producers.'],
+        answer: 0,
+        exp: 'Since frogs depend on grasshoppers for food, fewer grasshoppers means less food and a smaller frog population.'
+      },
+      {
+        id: 23, topic: 'Energy Flow', difficulty: 'Medium',
+        q: 'In a food chain, why does the eagle receive less energy than the grass?',
+        options: ['The eagle produces less food.', 'Energy is lost to the surroundings at each trophic level.', 'The grass consumes the eagle.', 'The eagle does not need energy.'],
+        answer: 1,
+        exp: 'At every transfer between trophic levels, most energy is lost as heat during respiration and movement.'
+      },
+      {
+        id: 24, topic: 'Consumers', difficulty: 'Easy',
+        q: 'True or False: Consumers can produce their own food through photosynthesis.',
+        options: ['True', 'False', 'Only carnivores can', 'Only herbivores can'],
+        answer: 1,
+        exp: 'False. Only producers (green plants/algae) can make food through photosynthesis.'
+      },
+      {
+        id: 25, topic: 'Energy Flow', difficulty: 'Easy',
+        q: 'True or False: Energy flows from consumers to producers in a food chain.',
+        options: ['True', 'False', 'Only in aquatic chains', 'Only at night'],
+        answer: 1,
+        exp: 'False. Energy flows from producers to consumers.'
+      }
+    ];
+
+    const SPECIES = [
+      { id: 'tiger', name: 'Malayan Tiger', emoji: '🐯', ears: 'round' },
+      { id: 'kancil', name: 'Mouse Deer', emoji: '🦌', ears: 'pointy' },
+      { id: 'panda', name: 'Giant Panda', emoji: '🐼', ears: 'round' },
+      { id: 'orangutan', name: 'Orangutan', emoji: '🦧', ears: 'round' },
+      { id: 'sunbear', name: 'Sun Bear', emoji: '🐻', ears: 'round' },
+      { id: 'fox', name: 'Jungle Fox', emoji: '🦊', ears: 'pointy' },
+      { id: 'rabbit', name: 'Forest Rabbit', emoji: '🐰', ears: 'long' },
+      { id: 'cat', name: 'Leopard Cat', emoji: '🐆', ears: 'pointy' }
+    ];
+    const FUR_COLORS = ['#F97316', '#EAB308', '#8D5524', '#F4A261', '#64748B', '#EC4899', '#10B981', '#A855F7'];
+    const HATS = ['None', 'Safari Hat', 'Sprout Leaf', 'Hibiscus Flower', 'Gold Crown'];
+    const EYEWEAR = ['None', 'Lab Goggles', 'Cool Shades', 'Scholar Specs'];
+    const OUTFITS = ['Natural', 'Red Scarf', 'Science Coat', 'Explorer Pack'];
+
+    // =========================================================================
+    // 2. STATE & SYNC (FIREBASE + LOCALSTORAGE/BROADCASTCHANNEL FALLBACK)
+    // =========================================================================
+    let fbDb = null;
+    let fbAuth = null;
+    let fbUnsub = null;
+    let bc = ('BroadcastChannel' in window) ? new BroadcastChannel('ecoquest_sync_channel') : null;
+    let soundOn = true;
+    let timerInterval = null;
+
+    const state = {
+      screen: 'home', // home | avatar | lobby | game | teacher | podium
+      role: 'student', // teacher | student
+      roomCode: '',
+      studentId: localStorage.getItem('ecoquest_student_id') || ('stu_' + Math.random().toString(36).slice(2, 9)),
+      nickname: '',
+      avatar: { species: 'tiger', color: '#F97316', hat: 'Safari Hat', eyewear: 'None', outfit: 'Natural' },
+      room: null,
+      teacherTab: 'live', // live | analytics | report
+      isRolling: false,
+      currentDice: 6,
+      pendingMove: null, // { dice, question }
+      questionSelected: null,
+      questionSubmitted: false
+    };
+    localStorage.setItem('ecoquest_student_id', state.studentId);
+
+    // Web Audio API simple sound effects
+    function playSound(type) {
+      if (!soundOn) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        const now = ctx.currentTime;
+        if (type === 'correct') {
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+        } else if (type === 'wrong') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.22);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+        } else if (type === 'dice') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(560, now + 0.08);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+        } else if (type === 'win') {
+          osc.frequency.setValueAtTime(523, now);
+          osc.frequency.setValueAtTime(659, now + 0.12);
+          osc.frequency.setValueAtTime(784, now + 0.24);
+          osc.frequency.setValueAtTime(1046, now + 0.36);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+        }
+        osc.start(now);
+        osc.stop(now + 0.62);
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      document.getElementById('sound-btn').textContent = soundOn ? '🔊 Sound ON' : '🔇 Sound OFF';
+    }
+
+    function showToast(msg, tone = 'emerald') {
+      const box = document.getElementById('toast-container');
+      const colors = {
+        emerald: 'bg-emerald-600 text-white',
+        orange: 'bg-orange-500 text-white',
+        red: 'bg-rose-600 text-white',
+        blue: 'bg-sky-600 text-white',
+        purple: 'bg-violet-600 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-2xl shadow-xl font-bold text-sm ${colors[tone] || colors.emerald}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function updateSyncBadge(isCloud) {
+      const dot = document.getElementById('sync-dot');
+      const lbl = document.getElementById('sync-label');
+      const btn = document.getElementById('sync-status-btn');
+      if (isCloud) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+        lbl.textContent = 'Live Cloud Sync Active';
+        btn.className = 'px-3.5 py-2 rounded-full text-xs font-extrabold shadow bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-200 transition flex items-center gap-1.5';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+        lbl.textContent = 'Local Sync (Setup Cloud)';
+        btn.className = 'px-3.5 py-2 rounded-full text-xs font-extrabold shadow bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition flex items-center gap-1.5';
+      }
+    }
+
+    async function initFirebase(cfg) {
+      try {
+        if (!cfg || !cfg.apiKey) return false;
+        if (!firebase.apps.length) {
+          firebase.initializeApp(cfg);
+        }
+        fbAuth = firebase.auth();
+        fbDb = firebase.firestore();
+        if (!fbAuth.currentUser) {
+          await fbAuth.signInAnonymously();
+        }
+        updateSyncBadge(true);
+        return true;
+      } catch (err) {
+        console.error('Firebase init failed:', err);
+        fbDb = null;
+        updateSyncBadge(false);
+        showToast('Cloud sync failed. Check config & rules.', 'red');
+        return false;
+      }
+    }
+
+    function getRoomRef(code) {
+      return fbDb.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('gameRooms').doc(code);
+    }
+
+    async function writeRoom(room) {
+      if (!room || !room.roomCode) return;
+      if (fbDb) {
+        await getRoomRef(room.roomCode).set(room);
+      } else {
+        localStorage.setItem(STORAGE_KEY_PREFIX + room.roomCode, JSON.stringify(room));
+        if (bc) bc.postMessage({ type: 'room_update', roomCode: room.roomCode, room });
+      }
+    }
+
+    async function readRoom(code) {
+      if (fbDb) {
+        const snap = await getRoomRef(code).get();
+        return snap.exists ? snap.data() : null;
+      } else {
+        const raw = localStorage.getItem(STORAGE_KEY_PREFIX + code);
+        return raw ? JSON.parse(raw) : null;
+      }
+    }
+
+    function subscribeRoom(code) {
+      if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+      if (fbDb) {
+        fbUnsub = getRoomRef(code).onSnapshot((snap) => {
+          if (snap.exists) {
+            state.room = snap.data();
+            handleRoomStateChange();
+          }
+        });
+      }
+    }
+
+    if (bc) {
+      bc.onmessage = (e) => {
+        if (e.data && e.data.type === 'room_update' && e.data.roomCode === state.roomCode) {
+          state.room = e.data.room;
+          handleRoomStateChange();
+        }
+      };
+    }
+    window.addEventListener('storage', (e) => {
+      if (state.roomCode && e.key === STORAGE_KEY_PREFIX + state.roomCode && e.newValue) {
+        state.room = JSON.parse(e.newValue);
+        handleRoomStateChange();
+      }
+    });
+
+    function handleRoomStateChange() {
+      if (!state.room) return;
+      if (state.role === 'student') {
+        if (state.room.status === 'playing' && state.screen === 'lobby') state.screen = 'game';
+        if (state.room.status === 'ended' && (state.screen === 'game' || state.screen === 'lobby')) {
+          state.screen = 'podium';
+          launchConfetti();
+          playSound('win');
+        }
+      }
+      render();
+    }
+
+    // =========================================================================
+    // 3. HELPERS: SVG AVATAR, SERPENTINE GRID COORDS, TIMER, RANKING
+    // =========================================================================
+    function renderAvatarSVG(av, size = 48) {
+      const sp = av.species || 'tiger';
+      const col = av.color || '#F97316';
+      let ears = '';
+      if (sp === 'rabbit') {
+        ears = `<ellipse cx="22" cy="14" rx="5" ry="11" fill="${col}" stroke="#1E293B" stroke-width="2"/><ellipse cx="42" cy="14" rx="5" ry="11" fill="${col}" stroke="#1E293B" stroke-width="2"/>`;
+      } else if (sp === 'fox' || sp === 'cat' || sp === 'kancil') {
+        ears = `<polygon points="15,28 22,10 30,24" fill="${col}" stroke="#1E293B" stroke-width="2"/><polygon points="49,28 42,10 34,24" fill="${col}" stroke="#1E293B" stroke-width="2"/>`;
+      } else {
+        ears = `<circle cx="19" cy="19" r="7" fill="${col}" stroke="#1E293B" stroke-width="2"/><circle cx="45" cy="19" r="7" fill="${col}" stroke="#1E293B" stroke-width="2"/>`;
+      }
+
+      let hat = '';
+      if (av.hat === 'Safari Hat') {
+        hat = `<ellipse cx="32" cy="16" rx="18" ry="5" fill="#D4A373" stroke="#1E293B" stroke-width="2"/><path d="M20,16 Q32,4 44,16" fill="#E9C46A" stroke="#1E293B" stroke-width="2"/>`;
+      } else if (av.hat === 'Sprout Leaf') {
+        hat = `<path d="M32,16 L32,6 M32,10 Q42,4 40,14 Q36,14 32,10 M32,10 Q22,4 24,14 Q28,14 32,10" fill="#40C057" stroke="#1E293B" stroke-width="1.8"/>`;
+      } else if (av.hat === 'Hibiscus Flower') {
+        hat = `<circle cx="43" cy="16" r="6" fill="#F43F5E" stroke="#1E293B" stroke-width="1.5"/><circle cx="43" cy="16" r="2" fill="#FDE047"/>`;
+      } else if (av.hat === 'Gold Crown') {
+        hat = `<polygon points="20,16 23,6 32,12 41,6 44,16" fill="#FACC15" stroke="#1E293B" stroke-width="1.8"/>`;
+      }
+
+      let eyewear = '';
+      if (av.eyewear === 'Cool Shades') {
+        eyewear = `<rect x="19" y="27" width="11" height="7" rx="2" fill="#0F172A"/><rect x="34" y="27" width="11" height="7" rx="2" fill="#0F172A"/><line x1="30" y1="30" x2="34" y2="30" stroke="#0F172A" stroke-width="2"/>`;
+      } else if (av.eyewear === 'Lab Goggles') {
+        eyewear = `<circle cx="25" cy="30" r="6" fill="#BAE6FD" fill-opacity="0.7" stroke="#1E293B" stroke-width="2"/><circle cx="39" cy="30" r="6" fill="#BAE6FD" fill-opacity="0.7" stroke="#1E293B" stroke-width="2"/><line x1="31" y1="30" x2="33" y2="30" stroke="#1E293B" stroke-width="2"/>`;
+      } else if (av.eyewear === 'Scholar Specs') {
+        eyewear = `<circle cx="25" cy="30" r="5.5" fill="none" stroke="#1E293B" stroke-width="2"/><circle cx="39" cy="30" r="5.5" fill="none" stroke="#1E293B" stroke-width="2"/><line x1="30.5" y1="30" x2="33.5" y2="30" stroke="#1E293B" stroke-width="2"/>`;
+      }
+
+      let outfit = '';
+      if (av.outfit === 'Red Scarf') {
+        outfit = `<path d="M18,46 Q32,52 46,46 L48,53 Q32,58 16,53 Z" fill="#EF4444" stroke="#1E293B" stroke-width="1.8"/>`;
+      } else if (av.outfit === 'Science Coat') {
+        outfit = `<path d="M18,46 L46,46 L50,60 L14,60 Z" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>`;
+      } else if (av.outfit === 'Explorer Pack') {
+        outfit = `<path d="M18,46 L46,46 L48,58 L16,58 Z" fill="#A16207" stroke="#1E293B" stroke-width="2"/><rect x="26" y="48" width="12" height="6" rx="2" fill="#EAB308"/>`;
+      }
+
+      return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" class="drop-shadow">
+        ${ears}
+        <circle cx="32" cy="32" r="18" fill="${col}" stroke="#1E293B" stroke-width="2.5"/>
+        <ellipse cx="32" cy="38" rx="8" ry="6" fill="#FEF3C7"/>
+        <circle cx="25" cy="30" r="2.6" fill="#0F172A"/>
+        <circle cx="39" cy="30" r="2.6" fill="#0F172A"/>
+        <circle cx="32" cy="36" r="2.5" fill="#1E293B"/>
+        ${eyewear}
+        ${hat}
+        ${outfit}
+      </svg>`;
+    }
+
+    function getTileRC(tileNum) {
+      // Row 0 is TOP (41..50), Row 4 is BOTTOM (1..10)
+      const idx = tileNum - 1;
+      const rowFromBottom = Math.floor(idx / 10);
+      const colInRow = idx % 10;
+      const row = 4 - rowFromBottom;
+      const col = (rowFromBottom % 2 === 0) ? colInRow : (9 - colInRow);
+      return { row, col };
+    }
+
+    function getTileCenterPct(tileNum) {
+      const { row, col } = getTileRC(tileNum);
+      return { x: (col + 0.5) * 10, y: (row + 0.5) * 20 };
+    }
+
+    function getElapsedMs(room) {
+      if (!room || !room.startedAt) return 0;
+      const now = room.pausedAt ? room.pausedAt : (room.endedAt || Date.now());
+      return Math.max(0, now - room.startedAt - (room.totalPausedMs || 0));
+    }
+
+    function formatTime(ms) {
+      const s = Math.floor((ms || 0) / 1000);
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+
+    function getRankedPlayers(room) {
+      const list = Object.values((room && room.players) || {});
+      return list.sort((a, b) => {
+        const aDone = a.tile >= 50;
+        const bDone = b.tile >= 50;
+        if (aDone !== bDone) return aDone ? -1 : 1;
+        if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+        if (aDone && bDone) return (a.completionTimeMs || 0) - (b.completionTimeMs || 0);
+        return (b.tile || 1) - (a.tile || 1);
+      });
+    }
+
+    function renderDiceFace(val) {
+      const maps = {
+        1: [4],
+        2: [0, 8],
+        3: [0, 4, 8],
+        4: [0, 2, 6, 8],
+        5: [0, 2, 4, 6, 8],
+        6: [0, 2, 3, 5, 6, 8]
+      };
+      const pips = maps[val] || maps[6];
+      let html = '';
+      for (let i = 0; i < 9; i++) {
+        html += pips.includes(i) ? '<span class="pip"></span>' : '<span></span>';
+      }
+      return html;
+    }
+
+    // =========================================================================
+    // 4. BOARD RENDERER (50-TILES, WHITE PATH, LADDERS, SNAKES, AVATARS)
+    // =========================================================================
+    function renderBoardHTML(room) {
+      let tilesHtml = '';
+      for (let r = 0; r < 5; r++) {
+        const rowFromBottom = 4 - r;
+        const nums = [];
+        for (let c = 0; c < 10; c++) {
+          const base = rowFromBottom * 10 + 1;
+          nums.push(rowFromBottom % 2 === 0 ? base + c : base + (9 - c));
+        }
+        nums.forEach((n) => {
+          let cls = 'tile-standard';
+          let label = '';
+          let tip = `Tile ${n}`;
+          if (n === 1) { cls = 'tile-start'; label = 'START'; tip = 'Starting Line'; }
+          else if (n === 50) { cls = 'tile-finish'; label = 'FINISH'; tip = 'Finish Line!'; }
+          else if (SPECIAL_TILES[n]) {
+            const m = TILE_META[SPECIAL_TILES[n]];
+            cls = m.cls;
+            label = m.label === 'Eco Mission' ? 'ECO' : m.label === 'Challenge' ? 'CHAL' : m.label === 'Eco-Bus' ? 'BUS' : 'BONUS';
+            tip = `${m.label}: ${m.desc}`;
+          }
+          tilesHtml += `
+            <div class="board-tile ${cls}">
+              <span class="text-xs sm:text-base leading-none">${n}</span>
+              ${label ? `<span class="text-[8px] sm:text-[9px] font-extrabold opacity-90 tracking-tight">${label}</span>` : ''}
+              <span class="tile-tip">${tip}</span>
+            </div>`;
+        });
+      }
+
+      // White serpentine path
+      const pathPts = [];
+      for (let n = 1; n <= 50; n++) {
+        const p = getTileCenterPct(n);
+        pathPts.push(`${p.x},${p.y}`);
+      }
+
+      // Ladders SVG
+      let laddersSvg = '';
+      LADDERS.forEach((ld) => {
+        const a = getTileCenterPct(ld.from);
+        const b = getTileCenterPct(ld.to);
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        const nx = (-dy / len) * 1.4, ny = (dx / len) * 1.4;
+        laddersSvg += `
+          <line x1="${a.x + nx}" y1="${a.y + ny}" x2="${b.x + nx}" y2="${b.y + ny}" stroke="#8D5524" stroke-width="1.2" stroke-linecap="round"/>
+          <line x1="${a.x - nx}" y1="${a.y - ny}" x2="${b.x - nx}" y2="${b.y - ny}" stroke="#6E3B1E" stroke-width="1.2" stroke-linecap="round"/>
+        `;
+        const rungs = 6;
+        for (let i = 1; i < rungs; i++) {
+          const t = i / rungs;
+          const rx = a.x + dx * t, ry = a.y + dy * t;
+          laddersSvg += `<line x1="${rx + nx}" y1="${ry + ny}" x2="${rx - nx}" y2="${ry - ny}" stroke="#D4A373" stroke-width="0.9"/>`;
+        }
+      });
+
+      // Snakes SVG
+      let snakesSvg = '';
+      SNAKES.forEach((sn) => {
+        const a = getTileCenterPct(sn.from);
+        const b = getTileCenterPct(sn.to);
+        const mx = (a.x + b.x) / 2 + 6;
+        const my = (a.y + b.y) / 2 - 4;
+        snakesSvg += `
+          <path d="M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}" fill="none" stroke="${sn.color}" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}" fill="none" stroke="${sn.spot}" stroke-width="0.9" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>
+          <circle cx="${a.x}" cy="${a.y}" r="2.1" fill="${sn.color}" stroke="#1E293B" stroke-width="0.35"/>
+          <circle cx="${a.x - 0.7}" cy="${a.y - 0.4}" r="0.45" fill="#fff"/>
+          <circle cx="${a.x + 0.7}" cy="${a.y - 0.4}" r="0.45" fill="#fff"/>
+        `;
+      });
+
+      // Avatars with collision offset
+      const players = Object.values((room && room.players) || {});
+      const byTile = {};
+      players.forEach((p) => {
+        const t = p.tile || 1;
+        if (!byTile[t]) byTile[t] = [];
+        byTile[t].push(p);
+      });
+      let avatarsHtml = '';
+      Object.entries(byTile).forEach(([tStr, arr]) => {
+        const center = getTileCenterPct(parseInt(tStr, 10));
+        arr.forEach((p, idx) => {
+          const offsetX = (idx - (arr.length - 1) / 2) * 2.8;
+          avatarsHtml += `
+            <div class="avatar-token" style="left:${center.x + offsetX}%; top:${center.y}%;" title="${p.name} (Tile ${p.tile}, ${p.score} pts)">
+              ${renderAvatarSVG(p.avatar, 36)}
+              <span class="text-[9px] font-extrabold bg-white/95 text-slate-800 px-1.5 py-0.2 rounded-full shadow border border-slate-300 -mt-1 max-w-[58px] truncate">${p.name}</span>
+            </div>`;
+        });
+      });
+
+      return `
+        <div class="board-frame">
+          <div class="board-inner">
+            <svg class="board-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <polyline points="${pathPts.join(' ')}" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.7" stroke-dasharray="1.8 1.2"/>
+              ${laddersSvg}
+              ${snakesSvg}
+            </svg>
+            <div class="tile-grid">${tilesHtml}</div>
+            <div class="avatar-layer">${avatarsHtml}</div>
+          </div>
+        </div>
+        <div class="mt-3 flex justify-center">
+          <div class="bg-white/95 rounded-full px-5 py-2 shadow-md border border-slate-200 flex flex-wrap items-center justify-center gap-4 text-xs font-extrabold text-slate-700">
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#40C057]"></span> Eco mission (+100)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#F59F00]"></span> Bonus (+150)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#15AABF]"></span> Challenge (+200)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#7950F2]"></span> Bus (Extra Turn)</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. ACTIONS: ROOM CREATION, JOINING, TEACHER CONTROLS, DICE & QUIZ
+    // =========================================================================
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    async function createTeacherRoom() {
+      const code = generateRoomCode();
+      const room = {
+        roomCode: code,
+        status: 'lobby', // lobby | playing | ended
+        endRule: 'all', // first | all
+        players: {},
+        turnOrder: [],
+        currentTurnIndex: 0,
+        usedQuestions: [],
+        questionStats: {},
+        startedAt: null,
+        pausedAt: null,
+        totalPausedMs: 0,
+        endedAt: null,
+        createdAt: Date.now()
+      };
+      state.role = 'teacher';
+      state.roomCode = code;
+      state.room = room;
+      await writeRoom(room);
+      subscribeRoom(code);
+      state.screen = 'teacher';
+      render();
+      showToast(`Room ${code} created! Share the code or invite link.`, 'emerald');
+    }
+
+    function goToStudentAvatar(prefill = '') {
+      state.role = 'student';
+      if (prefill) state.roomCode = prefill.toUpperCase();
+      state.screen = 'avatar';
+      render();
+    }
+
+    async function joinRoomAsStudent() {
+      const nameInput = document.getElementById('stu-name-input');
+      const codeInput = document.getElementById('stu-code-input');
+      const nick = (nameInput ? nameInput.value : state.nickname).trim();
+      const code = (codeInput ? codeInput.value : state.roomCode).trim().toUpperCase();
+      if (!nick) return showToast('Please enter your nickname!', 'orange');
+      if (code.length < 4) return showToast('Enter a valid Room Code!', 'orange');
+
+      const existing = await readRoom(code);
+      if (!existing) {
+        return showToast(`Room ${code} not found. Check the code or Cloud Sync setup.`, 'red');
+      }
+
+      state.nickname = nick;
+      state.roomCode = code;
+      if (!existing.players) existing.players = {};
+      if (!existing.turnOrder) existing.turnOrder = [];
+
+      if (!existing.players[state.studentId]) {
+        existing.players[state.studentId] = {
+          id: state.studentId,
+          name: nick,
+          avatar: { ...state.avatar },
+          tile: 1,
+          score: 0,
+          correct: 0,
+          incorrect: 0,
+          completionTimeMs: null
+        };
+        existing.turnOrder.push(state.studentId);
+      } else {
+        existing.players[state.studentId].name = nick;
+        existing.players[state.studentId].avatar = { ...state.avatar };
+      }
+
+      await writeRoom(existing);
+      state.room = existing;
+      subscribeRoom(code);
+      state.screen = existing.status === 'playing' ? 'game' : 'lobby';
+      render();
+      showToast(`Joined Room ${code}!`, 'emerald');
+    }
+
+    async function startRace() {
+      const room = await readRoom(state.roomCode) || state.room;
+      const count = Object.keys(room.players || {}).length;
+      if (count === 0) return showToast('Wait for at least 1 student to join!', 'orange');
+      room.status = 'playing';
+      room.startedAt = Date.now();
+      room.pausedAt = null;
+      room.totalPausedMs = 0;
+      room.endedAt = null;
+      room.currentTurnIndex = 0;
+      await writeRoom(room);
+      state.room = room;
+      render();
+      showToast('Race started! Good luck, explorers!', 'emerald');
+    }
+
+    async function togglePauseRace() {
+      const room = await readRoom(state.roomCode) || state.room;
+      if (room.status !== 'playing') return;
+      if (room.pausedAt) {
+        room.totalPausedMs = (room.totalPausedMs || 0) + (Date.now() - room.pausedAt);
+        room.pausedAt = null;
+      } else {
+        room.pausedAt = Date.now();
+      }
+      await writeRoom(room);
+      state.room = room;
+      render();
+    }
+
+    async function skipTurn() {
+      const room = await readRoom(state.roomCode) || state.room;
+      if (!room.turnOrder || room.turnOrder.length === 0) return;
+      room.currentTurnIndex = (room.currentTurnIndex + 1) % room.turnOrder.length;
+      await writeRoom(room);
+      state.room = room;
+      render();
+      showToast('Turn skipped.', 'blue');
+    }
+
+    async function endRaceNow() {
+      const room = await readRoom(state.roomCode) || state.room;
+      room.status = 'ended';
+      room.endedAt = Date.now();
+      await writeRoom(room);
+      state.room = room;
+      launchConfetti();
+      playSound('win');
+      render();
+    }
+
+    async function resetRoom() {
+      const room = await readRoom(state.roomCode) || state.room;
+      room.status = 'lobby';
+      room.startedAt = null;
+      room.pausedAt = null;
+      room.totalPausedMs = 0;
+      room.endedAt = null;
+      room.currentTurnIndex = 0;
+      room.usedQuestions = [];
+      room.questionStats = {};
+      Object.values(room.players || {}).forEach((p) => {
+        p.tile = 1; p.score = 0; p.correct = 0; p.incorrect = 0; p.completionTimeMs = null;
+      });
+      await writeRoom(room);
+      state.room = room;
+      document.getElementById('confetti-container').innerHTML = '';
+      render();
+      showToast('Game reset to lobby!', 'purple');
+    }
+
+    function copyInviteLink() {
+      const url = `${window.location.origin}${window.location.pathname}?room=${state.roomCode}&role=student`;
+      navigator.clipboard.writeText(url).then(() => showToast('Invite URL copied!', 'emerald'));
+    }
+
+    async function rollDice() {
+      const room = state.room;
+      if (!room || room.status !== 'playing' || room.pausedAt) return;
+      const activeId = room.turnOrder[room.currentTurnIndex];
+      if (activeId !== state.studentId) return showToast('Not your turn yet!', 'orange');
+      if (state.isRolling || state.pendingMove) return;
+
+      state.isRolling = true;
+      playSound('dice');
+      render();
+      let ticks = 0;
+      const iv = setInterval(() => {
+        state.currentDice = Math.floor(Math.random() * 6) + 1;
+        ticks++;
+        const diceEl = document.getElementById('active-dice');
+        if (diceEl) diceEl.innerHTML = renderDiceFace(state.currentDice);
+        if (ticks >= 10) {
+          clearInterval(iv);
+          state.isRolling = false;
+          const finalDice = Math.floor(Math.random() * 6) + 1;
+          state.currentDice = finalDice;
+          openQuestionForTurn(finalDice);
+        }
+      }, 65);
+    }
+
+    function openQuestionForTurn(dice) {
+      const used = (state.room && state.room.usedQuestions) || [];
+      let pool = QUESTION_BANK.filter((q) => !used.includes(q.id));
+      if (pool.length === 0) pool = [...QUESTION_BANK];
+      const q = pool[Math.floor(Math.random() * pool.length)];
+      state.pendingMove = { dice, question: q };
+      state.questionSelected = null;
+      state.questionSubmitted = false;
+      renderQuestionModal();
+      document.getElementById('question-modal').classList.remove('hidden');
+    }
+
+    function selectAnswer(idx) {
+      if (state.questionSubmitted) return;
+      state.questionSelected = idx;
+      renderQuestionModal();
+    }
+
+    async function submitAnswer() {
+      if (state.questionSubmitted || state.questionSelected === null) return;
+      state.questionSubmitted = true;
+      const { dice, question } = state.pendingMove;
+      const isCorrect = state.questionSelected === question.answer;
+      playSound(isCorrect ? 'correct' : 'wrong');
+
+      const room = await readRoom(state.roomCode) || state.room;
+      const p = room.players[state.studentId];
+      if (!room.usedQuestions) room.usedQuestions = [];
+      if (!room.usedQuestions.includes(question.id)) room.usedQuestions.push(question.id);
+      if (!room.questionStats) room.questionStats = {};
+      if (!room.questionStats[question.id]) room.questionStats[question.id] = { counts: [0, 0, 0, 0], correct: 0, total: 0 };
+      room.questionStats[question.id].counts[state.questionSelected]++;
+      room.questionStats[question.id].total++;
+      if (isCorrect) room.questionStats[question.id].correct++;
+
+      let extraTurn = false;
+      let bonusMsg = '';
+      if (isCorrect) {
+        p.score += 100;
+        p.correct += 1;
+        let nextTile = Math.min(50, p.tile + dice);
+        // Special tile effect
+        const sp = SPECIAL_TILES[nextTile];
+        if (sp === 'eco') { p.score += 100; bonusMsg = ' +100 Eco Mission!'; }
+        else if (sp === 'bonus') { p.score += 150; bonusMsg = ' +150 Sunburst Bonus!'; }
+        else if (sp === 'challenge') { p.score += 200; bonusMsg = ' +200 Challenge Bonus!'; }
+        else if (sp === 'bus') { extraTurn = true; bonusMsg = ' Eco-Bus Extra Turn!'; }
+        // Ladder or snake
+        const ladder = LADDERS.find((l) => l.from === nextTile);
+        const snake = SNAKES.find((s) => s.from === nextTile);
+        if (ladder) { nextTile = ladder.to; bonusMsg += ` Climbed ${ladder.name}!`; }
+        if (snake) { nextTile = snake.to; bonusMsg += ` Slid down ${snake.name}!`; }
+        p.tile = nextTile;
+        if (p.tile >= 50 && !p.completionTimeMs) {
+          p.completionTimeMs = getElapsedMs(room);
+        }
+        showToast(`Correct! Moved ${dice} tile(s).${bonusMsg}`, 'emerald');
+      } else {
+        p.score = Math.max(0, p.score - 50);
+        p.incorrect += 1;
+        showToast('Incorrect! -50 pts, stay on tile.', 'red');
+      }
+
+      // Check end conditions
+      const allPlayers = Object.values(room.players);
+      if (room.endRule === 'first' && p.tile >= 50) {
+        room.status = 'ended'; room.endedAt = Date.now();
+      } else if (room.endRule === 'all' && allPlayers.every((pl) => pl.tile >= 50)) {
+        room.status = 'ended'; room.endedAt = Date.now();
+      } else if (!extraTurn) {
+        room.currentTurnIndex = (room.currentTurnIndex + 1) % room.turnOrder.length;
+      }
+
+      await writeRoom(room);
+      state.room = room;
+      renderQuestionModal();
+      render();
+    }
+
+    function closeQuestionModal() {
+      document.getElementById('question-modal').classList.add('hidden');
+      state.pendingMove = null;
+      state.questionSelected = null;
+      state.questionSubmitted = false;
+      if (state.room && state.room.status === 'ended') {
+        state.screen = 'podium';
+        launchConfetti();
+        playSound('win');
+      }
+      render();
+    }
+
+    function renderQuestionModal() {
+      const card = document.getElementById('question-card');
+      const { dice, question } = state.pendingMove;
+      const letters = ['A', 'B', 'C', 'D'];
+      const optsHtml = question.options.map((opt, idx) => {
+        let cls = 'bg-slate-50 border-slate-200 text-slate-800 hover:border-sky-400';
+        if (state.questionSubmitted) {
+          if (idx === question.answer) cls = 'bg-emerald-100 border-emerald-500 text-emerald-900';
+          else if (idx === state.questionSelected) cls = 'bg-rose-100 border-rose-500 text-rose-900';
+        } else if (idx === state.questionSelected) {
+          cls = 'bg-sky-100 border-sky-500 text-sky-900';
+        }
+        return `
+          <button onclick="selectAnswer(${idx})" class="w-full text-left p-3 rounded-2xl border-2 font-bold text-sm transition flex items-start gap-2.5 ${cls}">
+            <span class="w-6 h-6 shrink-0 rounded-full bg-white border flex items-center justify-center text-xs font-extrabold">${letters[idx]}</span>
+            <span>${opt}</span>
+          </button>`;
+      }).join('');
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <span class="px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-extrabold">${question.topic} • ${question.difficulty}</span>
+          <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold">🎲 Rolled ${dice}</span>
+        </div>
+        <h3 class="font-display text-lg font-bold text-slate-800 mb-4 leading-snug">${question.q}</h3>
+        <div class="space-y-2.5 mb-4">${optsHtml}</div>
+        ${state.questionSubmitted ? `
+          <div class="p-3.5 rounded-2xl mb-4 ${state.questionSelected === question.answer ? 'bg-emerald-50 border border-emerald-300 text-emerald-900' : 'bg-rose-50 border border-rose-300 text-rose-900'}">
+            <div class="font-display font-bold text-base mb-1">${state.questionSelected === question.answer ? '🎉 Correct! +100 pts' : '❌ Incorrect! -50 pts'}</div>
+            <p class="text-xs font-semibold">${question.exp}</p>
+          </div>
+          <button onclick="closeQuestionModal()" class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-display font-bold text-base shadow hover:bg-emerald-700">Continue Adventure →</button>
+        ` : `
+          <button onclick="submitAnswer()" ${state.questionSelected === null ? 'disabled' : ''} class="w-full py-3 rounded-2xl bg-sky-600 disabled:bg-slate-300 text-white font-display font-bold text-base shadow hover:bg-sky-700">Submit Answer</button>
+        `}
+      `;
+    }
+
+    function exportCSV() {
+      const ranked = getRankedPlayers(state.room);
+      const rows = [['Rank', 'Student Name', 'Tile', 'Score', 'Correct', 'Incorrect', 'Accuracy %', 'Completion Time']];
+      ranked.forEach((p, i) => {
+        const tot = (p.correct || 0) + (p.incorrect || 0);
+        const acc = tot ? Math.round((p.correct / tot) * 100) : 0;
+        const tm = p.completionTimeMs ? formatTime(p.completionTimeMs) : formatTime(getElapsedMs(state.room));
+        rows.push([i + 1, `"${p.name}"`, p.tile, p.score, p.correct, p.incorrect, `${acc}%`, tm]);
+      });
+      const csv = rows.map((r) => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `EcoQuest_Report_${state.roomCode}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV report downloaded!', 'emerald');
+    }
+
+    function launchConfetti() {
+      const box = document.getElementById('confetti-container');
+      box.innerHTML = '';
+      const colors = ['#F97316', '#40C057', '#F59F00', '#15AABF', '#7950F2', '#F43F5E'];
+      for (let i = 0; i < 42; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti-piece';
+        el.style.left = Math.random() * 100 + 'vw';
+        el.style.background = colors[i % colors.length];
+        el.style.animationDuration = (2.2 + Math.random() * 2.5) + 's';
+        el.style.animationDelay = Math.random() * 1.5 + 's';
+        box.appendChild(el);
+      }
+    }
+
+    // =========================================================================
+    // 6. SCREENS RENDERER
+    // =========================================================================
+    function render() {
+      const app = document.getElementById('app');
+      if (state.screen === 'home') {
+        app.innerHTML = `
+          <div class="max-w-4xl mx-auto mt-6 bg-white/95 rounded-[32px] p-8 shadow-2xl border-4 border-white text-center">
+            <div class="inline-block px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold mb-3">
+              Malaysian Form 2 KSSM Science • Chapter 2: Energy Flow in Ecosystem
+            </div>
+            <h1 class="font-display text-4xl sm:text-5xl font-bold text-[#1B5E20] leading-tight mb-3">
+              EcoQuest – Board GAME:<br/><span class="text-[#F97316]">Energy Flow Adventure!</span>
+            </h1>
+            <p class="text-slate-600 font-bold max-w-2xl mx-auto mb-7">
+              A 50-tile 3D Dam Ular multiplayer adventure with custom rainforest animal avatars, 25 Form 2 Science MCQs, live leaderboards, and a Teacher Command Center.
+            </p>
+            <div class="grid sm:grid-cols-2 gap-4 max-w-xl mx-auto">
+              <button onclick="createTeacherRoom()" class="py-5 px-6 rounded-3xl bg-[#F97316] hover:bg-orange-600 text-white font-display font-bold text-xl shadow-[0_6px_0_#C2410C] active:translate-y-1 transition">
+                🧑‍🏫 Host as Teacher
+                <div class="font-body text-xs font-bold opacity-90 mt-1">Create live room & command center</div>
+              </button>
+              <button onclick="goToStudentAvatar()" class="py-5 px-6 rounded-3xl bg-[#40C057] hover:bg-emerald-600 text-white font-display font-bold text-xl shadow-[0_6px_0_#2B8A3E] active:translate-y-1 transition">
+                🎒 Join as Student
+                <div class="font-body text-xs font-bold opacity-90 mt-1">Customize avatar & enter room code</div>
+              </button>
+            </div>
+          </div>
+          <div class="max-w-5xl mx-auto mt-8 opacity-95 scale-[0.96]">${renderBoardHTML(null)}</div>
+        `;
+      } else if (state.screen === 'avatar') {
+        app.innerHTML = `
+          <div class="max-w-4xl mx-auto mt-4 bg-white/95 rounded-[32px] p-6 shadow-2xl border-4 border-emerald-200 grid md:grid-cols-5 gap-6">
+            <div class="md:col-span-2 flex flex-col items-center justify-center bg-gradient-to-b from-sky-100 to-emerald-100 rounded-3xl p-6 border-2 border-emerald-200">
+              <h3 class="font-display text-xl font-bold text-emerald-900 mb-3">Explorer Preview</h3>
+              ${renderAvatarSVG(state.avatar, 150)}
+              <div class="mt-3 font-display text-lg font-bold text-slate-800">${state.nickname || 'Your Name'}</div>
+              <div class="w-full mt-4 space-y-2.5">
+                <input id="stu-name-input" value="${state.nickname}" oninput="state.nickname=this.value" placeholder="Enter Student Nickname" class="w-full px-4 py-2.5 rounded-2xl border-2 border-slate-300 font-bold text-sm focus:border-emerald-500 focus:outline-none"/>
+                <input id="stu-code-input" value="${state.roomCode}" oninput="state.roomCode=this.value.toUpperCase()" placeholder="6-Char Room Code" class="w-full px-4 py-2.5 rounded-2xl border-2 border-slate-300 font-extrabold uppercase tracking-widest text-sm focus:border-orange-500 focus:outline-none"/>
+                <button onclick="joinRoomAsStudent()" class="w-full py-3 rounded-2xl bg-[#40C057] text-white font-display font-bold text-lg shadow-[0_5px_0_#2B8A3E] hover:bg-emerald-600">Join Game Room →</button>
+              </div>
+            </div>
+            <div class="md:col-span-3 space-y-4">
+              <div>
+                <h4 class="font-display font-bold text-slate-700 mb-1.5">1. Choose Rainforest Species</h4>
+                <div class="grid grid-cols-4 gap-2">
+                  ${SPECIES.map((s) => `
+                    <button onclick="state.avatar.species='${s.id}'; render();" class="p-2 rounded-2xl border-2 text-xs font-extrabold transition ${state.avatar.species===s.id?'bg-emerald-100 border-emerald-500 text-emerald-900':'bg-slate-50 border-slate-200 hover:border-emerald-300'}">
+                      <div class="text-xl">${s.emoji}</div>
+                      <div class="truncate">${s.name}</div>
+                    </button>`).join('')}
+                </div>
+              </div>
+              <div>
+                <h4 class="font-display font-bold text-slate-700 mb-1.5">2. Fur / Plumage Color</h4>
+                <div class="flex flex-wrap gap-2">
+                  ${FUR_COLORS.map((c) => `
+                    <button onclick="state.avatar.color='${c}'; render();" class="w-9 h-9 rounded-full border-4 transition ${state.avatar.color===c?'border-slate-900 scale-110':'border-white shadow'}" style="background:${c}"></button>`).join('')}
+                </div>
+              </div>
+              <div class="grid sm:grid-cols-3 gap-3">
+                <div>
+                  <h4 class="font-display font-bold text-slate-700 text-sm mb-1">3. Headgear</h4>
+                  <select onchange="state.avatar.hat=this.value; render();" class="w-full p-2 rounded-xl border-2 border-slate-200 font-bold text-xs">
+                    ${HATS.map((h) => `<option ${state.avatar.hat===h?'selected':''}>${h}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <h4 class="font-display font-bold text-slate-700 text-sm mb-1">4. Eyewear</h4>
+                  <select onchange="state.avatar.eyewear=this.value; render();" class="w-full p-2 rounded-xl border-2 border-slate-200 font-bold text-xs">
+                    ${EYEWEAR.map((h) => `<option ${state.avatar.eyewear===h?'selected':''}>${h}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <h4 class="font-display font-bold text-slate-700 text-sm mb-1">5. Outfit</h4>
+                  <select onchange="state.avatar.outfit=this.value; render();" class="w-full p-2 rounded-xl border-2 border-slate-200 font-bold text-xs">
+                    ${OUTFITS.map((h) => `<option ${state.avatar.outfit===h?'selected':''}>${h}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.screen === 'lobby') {
+        const players = Object.values((state.room && state.room.players) || {});
+        app.innerHTML = `
+          <div class="max-w-3xl mx-auto mt-6 bg-white/95 rounded-[32px] p-8 shadow-2xl border-4 border-emerald-300 text-center">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold mb-3 animate-pulse">
+              ⏳ Waiting for Teacher to Start Game...
+            </div>
+            <h2 class="font-display text-3xl font-bold text-slate-800 mb-1">Room Code: <span class="text-[#F97316] tracking-widest">${state.roomCode}</span></h2>
+            <p class="text-sm text-slate-600 font-bold mb-6">${players.length} explorer(s) in the lobby</p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              ${players.map((p) => `
+                <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3 flex flex-col items-center">
+                  ${renderAvatarSVG(p.avatar, 54)}
+                  <span class="font-bold text-sm text-slate-800 mt-1 truncate max-w-full">${p.name}</span>
+                </div>`).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.screen === 'game') {
+        const room = state.room;
+        const me = (room && room.players && room.players[state.studentId]) || { score: 0, tile: 1 };
+        const activeId = room && room.turnOrder ? room.turnOrder[room.currentTurnIndex] : null;
+        const isMyTurn = activeId === state.studentId && room.status === 'playing' && !room.pausedAt;
+        const activeName = (activeId && room.players[activeId]) ? room.players[activeId].name : '...';
+        const ranked = getRankedPlayers(room);
+        app.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex flex-wrap gap-2">
+              <span class="px-4 py-1.5 rounded-full bg-white shadow font-extrabold text-sm text-emerald-700">⭐ Score: ${me.score}</span>
+              <span class="px-4 py-1.5 rounded-full bg-white shadow font-extrabold text-sm text-sky-700">📍 Tile: ${me.tile} / 50</span>
+              <span id="live-timer-pill" class="px-4 py-1.5 rounded-full bg-white shadow font-extrabold text-sm text-slate-700">⏱ ${formatTime(getElapsedMs(room))}</span>
+            </div>
+            <div class="px-4 py-1.5 rounded-full font-extrabold text-sm shadow ${room.pausedAt ? 'bg-amber-400 text-amber-950' : isMyTurn ? 'bg-orange-500 text-white animate-pulse' : 'bg-white text-slate-700'}">
+              ${room.pausedAt ? '⏸ Paused by Teacher' : isMyTurn ? '🎲 YOUR TURN!' : `Turn: ${activeName}`}
+            </div>
+          </div>
+          <div class="grid lg:grid-cols-12 gap-4 items-start">
+            <div class="lg:col-span-9">${renderBoardHTML(room)}</div>
+            <div class="lg:col-span-3 space-y-4">
+              <div class="bg-white/95 rounded-3xl p-4 shadow-xl border-2 border-orange-200 flex flex-col items-center">
+                <div id="active-dice" class="dice-box mb-3 ${state.isRolling ? 'dice-rolling' : ''}">${renderDiceFace(state.currentDice)}</div>
+                <button onclick="rollDice()" ${!isMyTurn || state.isRolling ? 'disabled' : ''} class="w-full py-3 rounded-2xl bg-[#F97316] disabled:bg-slate-300 text-white font-display font-bold text-lg shadow-[0_5px_0_#C2410C] disabled:shadow-none hover:bg-orange-600 transition">
+                  🎲 ROLL DICE
+                </button>
+              </div>
+              <div class="bg-white/95 rounded-3xl p-4 shadow-xl border-2 border-emerald-200">
+                <h3 class="font-display font-bold text-lg text-emerald-900 mb-2">Live Canopy Leaderboard</h3>
+                <div class="space-y-2 max-h-72 overflow-y-auto">
+                  ${ranked.map((p, i) => `
+                    <div class="flex items-center gap-2 p-2 rounded-2xl ${p.id===state.studentId?'bg-amber-50 border border-amber-300':'bg-slate-50'}">
+                      <span class="font-display font-bold text-sm w-5 text-slate-500">#${i+1}</span>
+                      ${renderAvatarSVG(p.avatar, 32)}
+                      <div class="min-w-0 flex-1">
+                        <div class="font-bold text-xs text-slate-800 truncate">${p.name}</div>
+                        <div class="text-[10px] font-bold text-slate-500">Tile ${p.tile} • ${p.score} pts</div>
+                      </div>
+                    </div>`).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.screen === 'teacher') {
+        const room = state.room;
+        const ranked = getRankedPlayers(room);
+        const count = ranked.length;
+        const avgScore = count ? Math.round(ranked.reduce((s, p) => s + (p.score || 0), 0) / count) : 0;
+        const completedCount = ranked.filter((p) => p.tile >= 50).length;
+
+        app.innerHTML = `
+          <div class="bg-white/95 rounded-3xl p-4 shadow-xl border-2 border-emerald-200 mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="px-4 py-2 rounded-2xl bg-orange-50 border-2 border-orange-300">
+                <span class="text-[10px] font-extrabold text-orange-700 uppercase block leading-none">Room Code</span>
+                <span class="font-display text-2xl font-bold text-orange-600 tracking-widest">${room.roomCode}</span>
+              </div>
+              <button onclick="copyInviteLink()" class="px-3.5 py-2 rounded-xl bg-sky-100 text-sky-800 font-bold text-xs hover:bg-sky-200">🔗 Copy Student Link</button>
+              <select onchange="state.room.endRule=this.value; writeRoom(state.room);" class="px-3 py-2 rounded-xl border-2 border-slate-200 font-bold text-xs">
+                <option value="all" ${room.endRule==='all'?'selected':''}>End: All Finish</option>
+                <option value="first" ${room.endRule==='first'?'selected':''}>End: 1st Finishes</option>
+              </select>
+              <span id="live-timer-pill" class="px-3 py-2 rounded-xl bg-slate-100 font-extrabold text-xs text-slate-700">⏱ ${formatTime(getElapsedMs(room))}</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${room.status === 'lobby' ? `
+                <button onclick="startRace()" class="px-4 py-2 rounded-xl bg-[#40C057] text-white font-display font-bold text-sm shadow hover:bg-emerald-600">▶ Start Race (${count})</button>
+              ` : room.status === 'playing' ? `
+                <button onclick="togglePauseRace()" class="px-3.5 py-2 rounded-xl bg-amber-500 text-white font-bold text-xs">${room.pausedAt ? '▶ Resume' : '⏸ Pause'}</button>
+                <button onclick="skipTurn()" class="px-3.5 py-2 rounded-xl bg-sky-600 text-white font-bold text-xs">⏭ Skip Turn</button>
+                <button onclick="endRaceNow()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs">🏁 End & Crown</button>
+              ` : ''}
+              <button onclick="resetRoom()" class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-300">↺ Reset</button>
+            </div>
+          </div>
+
+          <div class="flex gap-2 mb-3">
+            <button onclick="state.teacherTab='live'; render();" class="px-4 py-2 rounded-2xl font-display font-bold text-sm ${state.teacherTab==='live'?'bg-emerald-600 text-white shadow':'bg-white text-slate-700'}">Live Board & Students</button>
+            <button onclick="state.teacherTab='analytics'; render();" class="px-4 py-2 rounded-2xl font-display font-bold text-sm ${state.teacherTab==='analytics'?'bg-emerald-600 text-white shadow':'bg-white text-slate-700'}">Question Analytics (25)</button>
+            <button onclick="state.teacherTab='report'; render();" class="px-4 py-2 rounded-2xl font-display font-bold text-sm ${state.teacherTab==='report'?'bg-emerald-600 text-white shadow':'bg-white text-slate-700'}">Final Report & CSV</button>
+          </div>
+
+          ${state.teacherTab === 'live' ? `
+            <div class="grid xl:grid-cols-12 gap-4 items-start">
+              <div class="xl:col-span-7">${renderBoardHTML(room)}</div>
+              <div class="xl:col-span-5 bg-white/95 rounded-3xl p-4 shadow-xl border border-slate-200 overflow-x-auto">
+                <h3 class="font-display font-bold text-lg text-slate-800 mb-3">Joined Explorers (${count})</h3>
+                ${count === 0 ? `<div class="text-center py-8 text-slate-500 font-bold text-sm">No students yet. Share room code <strong>${room.roomCode}</strong>!</div>` : `
+                <table class="w-full text-xs text-left">
+                  <thead class="text-slate-500 border-b"><tr><th class="py-1.5">#</th><th>Student</th><th>Tile</th><th>Score</th><th>✓/✕</th><th>Acc</th></tr></thead>
+                  <tbody class="divide-y">
+                    ${ranked.map((p, i) => {
+                      const tot = (p.correct || 0) + (p.incorrect || 0);
+                      const acc = tot ? Math.round((p.correct / tot) * 100) : 0;
+                      const isTurn = room.status === 'playing' && room.turnOrder[room.currentTurnIndex] === p.id;
+                      return `<tr class="${isTurn?'bg-orange-50':''}">
+                        <td class="py-2 font-bold">${i+1}</td>
+                        <td class="py-2 flex items-center gap-1.5">${renderAvatarSVG(p.avatar, 26)}<span class="font-bold">${p.name}</span>${isTurn?'<span class="text-[9px] px-1.5 rounded bg-orange-500 text-white">TURN</span>':''}</td>
+                        <td class="font-bold">${p.tile}/50</td>
+                        <td class="font-extrabold text-emerald-700">${p.score}</td>
+                        <td>${p.correct}/${p.incorrect}</td>
+                        <td>${acc}%</td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>`}
+              </div>
+            </div>
+          ` : state.teacherTab === 'analytics' ? `
+            <div class="bg-white/95 rounded-3xl p-5 shadow-xl space-y-3">
+              <h3 class="font-display font-bold text-xl text-slate-800">25 Question Accuracy & Distribution</h3>
+              <div class="grid md:grid-cols-2 gap-3">
+                ${QUESTION_BANK.map((q) => {
+                  const st = (room.questionStats && room.questionStats[q.id]) || { counts: [0,0,0,0], correct: 0, total: 0 };
+                  const acc = st.total ? Math.round((st.correct / st.total) * 100) : 0;
+                  return `<div class="p-3 rounded-2xl border border-slate-200 bg-slate-50">
+                    <div class="flex justify-between text-xs font-extrabold mb-1">
+                      <span class="text-slate-700">Q${q.id} • ${q.topic}</span>
+                      <span class="${st.total===0?'text-slate-400':acc<50?'text-rose-600':'text-emerald-600'}">${st.total?acc+'%':'No data'}</span>
+                    </div>
+                    <p class="text-xs font-semibold text-slate-600 mb-2">${q.q}</p>
+                    <div class="grid grid-cols-4 gap-1.5 text-[10px] font-bold">
+                      ${['A','B','C','D'].map((l, idx) => `<div class="bg-white border rounded px-1.5 py-0.5 text-center ${idx===q.answer?'border-emerald-400 text-emerald-700':''}">${l}: ${st.counts[idx]}</div>`).join('')}
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="bg-white/95 rounded-3xl p-6 shadow-xl">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 class="font-display font-bold text-2xl text-slate-800">Final Performance Report</h3>
+                  <p class="text-xs font-bold text-slate-500">Avg Score: ${avgScore} pts • Completed: ${completedCount}/${count}</p>
+                </div>
+                <button onclick="exportCSV()" class="px-5 py-2.5 rounded-2xl bg-emerald-600 text-white font-display font-bold shadow hover:bg-emerald-700">⬇ Download CSV Report</button>
+              </div>
+              <table class="w-full text-sm text-left">
+                <thead class="text-slate-500 border-b"><tr><th class="py-2">Rank</th><th>Name</th><th>Tile</th><th>Score</th><th>Time</th></tr></thead>
+                <tbody class="divide-y">
+                  ${ranked.map((p, i) => `<tr><td class="py-2 font-bold">#${i+1}</td><td class="font-bold">${p.name}</td><td>${p.tile}/50</td><td class="font-extrabold text-emerald-700">${p.score}</td><td>${p.completionTimeMs?formatTime(p.completionTimeMs):formatTime(getElapsedMs(room))}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        `;
+      } else if (state.screen === 'podium') {
+        const ranked = getRankedPlayers(state.room);
+        app.innerHTML = `
+          <div class="max-w-3xl mx-auto mt-6 bg-white/95 rounded-[32px] p-8 shadow-2xl border-4 border-amber-300 text-center">
+            <h2 class="font-display text-4xl font-bold text-emerald-800 mb-2">🏆 Champions Podium!</h2>
+            <p class="text-sm font-bold text-slate-500 mb-6">Ranked by Highest Score, then Shortest Completion Time</p>
+            <div class="grid grid-cols-3 gap-3 items-end mb-6">
+              ${[1, 0, 2].map((pos) => {
+                const p = ranked[pos];
+                if (!p) return '<div></div>';
+                const h = pos === 0 ? 'h-40 bg-amber-300' : pos === 1 ? 'h-28 bg-slate-200' : 'h-24 bg-orange-200';
+                return `<div class="flex flex-col items-center">
+                  ${renderAvatarSVG(p.avatar, pos===0?72:56)}
+                  <div class="font-display font-bold text-sm mt-1 truncate max-w-full">${p.name}</div>
+                  <div class="text-xs font-extrabold text-emerald-700 mb-1">${p.score} pts</div>
+                  <div class="w-full ${h} rounded-t-2xl flex items-center justify-center font-display text-2xl font-bold text-slate-800 shadow-inner">#${pos+1}</div>
+                </div>`;
+              }).join('')}
+            </div>
+            <button onclick="goHome()" class="px-6 py-3 rounded-2xl bg-[#F97316] text-white font-display font-bold shadow hover:bg-orange-600">Return to Home</button>
+          </div>
+        `;
+      }
+    }
+
+    function goHome() {
+      state.screen = 'home';
+      document.getElementById('confetti-container').innerHTML = '';
+      render();
+    }
+    function openRulesModal() { document.getElementById('rules-modal').classList.remove('hidden'); }
+    function closeRulesModal() { document.getElementById('rules-modal').classList.add('hidden'); }
+    function openFirebaseModal() {
+      const saved = localStorage.getItem(FB_CONFIG_KEY);
+      if (saved) document.getElementById('firebase-config-input').value = saved;
+      document.getElementById('firebase-modal').classList.remove('hidden');
+    }
+    function closeFirebaseModal() { document.getElementById('firebase-modal').classList.add('hidden'); }
+
+    async function saveFirebaseConfig() {
+      try {
+        const raw = document.getElementById('firebase-config-input').value.trim();
+        const cfg = JSON.parse(raw);
+        localStorage.setItem(FB_CONFIG_KEY, raw);
+        const ok = await initFirebase(cfg);
+        if (ok) {
+          closeFirebaseModal();
+          showToast('Firebase Cloud Sync connected! Ready for cross-device play.', 'emerald');
+        }
+      } catch (e) {
+        showToast('Invalid JSON config. Please paste valid JSON.', 'red');
+      }
+    }
+    function clearFirebaseConfig() {
+      localStorage.removeItem(FB_CONFIG_KEY);
+      fbDb = null;
+      if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+      updateSyncBadge(false);
+      closeFirebaseModal();
+      showToast('Switched to Local Multi-Tab Sync.', 'blue');
+    }
+
+    // Boot
+    (async function boot() {
+      const saved = localStorage.getItem(FB_CONFIG_KEY);
+      if (saved) {
+        try { await initFirebase(JSON.parse(saved)); } catch (e) {}
+      }
+      const params = new URLSearchParams(window.location.search);
+      const qRoom = params.get('room');
+      const qRole = params.get('role');
+      if (qRoom && qRole === 'student') {
+        state.roomCode = qRoom.toUpperCase();
+        state.role = 'student';
+        state.screen = 'avatar';
+      }
+      render();
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        const el = document.getElementById('live-timer-pill');
+        if (el && state.room) el.textContent = '⏱ ' + formatTime(getElapsedMs(state.room));
+      }, 1000);
+    })();
+  </script>
+</body>
+</html>
